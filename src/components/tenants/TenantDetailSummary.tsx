@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, ArrowRight, Building2, Cloud, CloudOff, Database, HardDrive, MonitorSmartphone, Pencil } from 'lucide-react';
+import { Activity, ArrowRight, Building2, Check, Copy, Cloud, CloudOff, Database, HardDrive, MonitorSmartphone, Pencil } from 'lucide-react';
 import type { Distributor, Tenant } from '../../types';
 import { getTenantHealth, TENANT_HEALTH_CLASSES, formatRelativeTime } from '../../lib/tenantHealth';
 import { getTenantSemantics } from '../../lib/tenantSemantics';
@@ -20,7 +20,7 @@ interface TenantDetailSummaryProps {
     onOpenTerminals: () => void;
 }
 
-const Field: React.FC<{ label: string; value: string; editing?: boolean; onChange?: (value: string) => void; type?: string; placeholder?: string; hint?: string }> = ({
+const Field: React.FC<{ label: string; value: string; editing?: boolean; onChange?: (value: string) => void; type?: string; placeholder?: string; hint?: string; copyable?: boolean }> = ({
     label,
     value,
     editing = false,
@@ -28,8 +28,23 @@ const Field: React.FC<{ label: string; value: string; editing?: boolean; onChang
     type = 'text',
     placeholder,
     hint,
-}) => (
-    <div>
+    copyable = false,
+}) => {
+    const [copiedValue, setCopiedValue] = React.useState<string | null>(null);
+    const [copyError, setCopyError] = React.useState(false);
+    const copied = copiedValue === value;
+    const copyValue = async () => {
+        try {
+            await navigator.clipboard.writeText(value);
+            setCopiedValue(value);
+            setCopyError(false);
+        } catch {
+            setCopiedValue(null);
+            setCopyError(true);
+        }
+    };
+    return (
+    <div className="min-w-0">
         <p className="text-[11px] font-bold text-slate-400">{label}</p>
         {editing && onChange ? (
             <>
@@ -43,10 +58,29 @@ const Field: React.FC<{ label: string; value: string; editing?: boolean; onChang
                 {hint ? <p className="mt-1 text-[10px] text-slate-400">{hint}</p> : null}
             </>
         ) : (
-            <p className="mt-0.5 truncate text-[13px] font-bold text-slate-800">{value || 'N/D'}</p>
+            copyable && value ? (
+                <>
+                    <div className="mt-0.5 flex min-w-0 items-center gap-1">
+                        <p className="min-w-0 truncate text-[13px] font-bold text-slate-800" title={value}>{value}</p>
+                        <button
+                            type="button"
+                            onClick={copyValue}
+                            aria-label={copied ? 'Email copiado' : 'Copiar email de acceso'}
+                            title={copied ? 'Email copiado' : 'Copiar email de acceso'}
+                            className="shrink-0 rounded p-1 text-blue-600 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        >
+                            {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                        </button>
+                    </div>
+                    <span role="status" className={copyError ? 'text-[11px] text-red-600' : 'sr-only'}>
+                        {copyError ? 'No se pudo copiar el email. Selecciónalo y cópialo manualmente.' : copied ? 'Email copiado' : ''}
+                    </span>
+                </>
+            ) : <p className="mt-0.5 truncate text-[13px] font-bold text-slate-800">{value || 'N/D'}</p>
         )}
     </div>
-);
+    );
+};
 
 export const TenantDetailSummary: React.FC<TenantDetailSummaryProps> = ({
     tenant,
@@ -92,7 +126,7 @@ export const TenantDetailSummary: React.FC<TenantDetailSummaryProps> = ({
                     <Field label="Razón social" value={fields.legalName} editing={isEditing} onChange={(value) => onFieldChange({ legalName: value })} placeholder="Opcional" />
                     <Field label="RNC / Cédula" value={fields.taxId} editing={isEditing} onChange={(value) => onFieldChange({ taxId: value })} placeholder="Opcional" />
                     <Field label="Teléfono" value={fields.phone} editing={isEditing} onChange={(value) => onFieldChange({ phone: value })} placeholder="Opcional" />
-                    <Field label="Email de acceso" value={fields.email} editing={isEditing} onChange={(value) => onFieldChange({ email: value })} type="email" hint={isEditing ? 'Sincroniza con Supabase Auth.' : undefined} />
+                    <Field label="Email de acceso" value={fields.email} copyable editing={isEditing} onChange={(value) => onFieldChange({ email: value })} type="email" hint={isEditing ? 'Sincroniza con Supabase Auth.' : undefined} />
                     {isEditing ? (
                         <Field label="Nueva contraseña" value={fields.password} editing onChange={(value) => onFieldChange({ password: value })} type="password" placeholder="Dejar vacío para no cambiar" hint="Reemplaza la contraseña del usuario de acceso." />
                     ) : (
