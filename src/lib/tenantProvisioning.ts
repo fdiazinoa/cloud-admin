@@ -453,6 +453,21 @@ export async function provisionTenant(
         throw metadataError;
     }
 
+    // ERP creates its own tenant on activation. Bind only the two IDs returned
+    // by this provisioning run, never a contact email or an ID from the form.
+    if (semantics.contractedProduct === "POS_ERP" && semantics.customerErpAccess
+        && semantics.erpUiEnabled && semantics.erpCoreEnabled) {
+        const { error: ownerError } = await supabaseAdmin.from("erp_pending_owners").insert({
+            cloud_tenant_id: tenantId,
+            user_id: authUserId,
+        });
+        if (ownerError) {
+            await supabaseAdmin.from("tenants").delete().eq("id", tenantId);
+            await supabaseAdmin.auth.admin.deleteUser(authUserId);
+            throw ownerError;
+        }
+    }
+
     const { error: subscriptionError } = await supabaseAdmin.from("subscriptions").insert({
         tenant_id: tenantId,
         plan_name: plan,
