@@ -18,7 +18,7 @@ create table public.tenant_memberships(user_id uuid,tenant_id uuid references pu
 grant usage on schema landlord to service_role;
 grant insert on public.erp_tenants to service_role,authenticated;
 \i :bootstrap
-\i supabase/migrations/20261222204500_initial_erp_owner.sql
+\i supabase/migrations/20261223133346_initial_erp_owner.sql
 
 do $test$
 declare
