@@ -44,9 +44,13 @@ process.env.SUPABASE_URL = 'https://test.supabase.co';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'server-test-secret';
 let permissions = { tenants_view: true };
 let active = true;
+let rejectOwner = false;
+const pendingOwner = '/rest/v1/erp_pending_owners';
+assert(!allowed(pendingOwner, 'POST', 'landlord', { tenants_manage: true }));
 let calls = [];
 globalThis.fetch = async (input, init) => {
  const url = String(input); calls.push({ url, method: init?.method, body: init?.body, headers: new Headers(init?.headers) });
+ if (rejectOwner && url.endsWith(pendingOwner)) return Response.json({ message: 'rejected' }, { status: 409 });
  if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'auth-user', email: 'test@example.invalid' });
  if (url.includes('/rest/v1/cloud_admin_users')) return Response.json({ id: 'admin-user', auth_user_id: 'auth-user', status: active ? 'active' : 'suspended', profile_id: 'profile', cloud_admin_profiles: { is_active: true, permissions } });
  if (url.endsWith('/auth/v1/admin/users') && init?.method === 'POST') return Response.json({ id: '00000000-0000-4000-8000-000000000001' });
@@ -91,6 +95,23 @@ try {
  assert(!res.body.includes('server-test-secret'));
  const createdUser = calls.find(call => call.url.endsWith('/auth/v1/admin/users') && call.method === 'POST');
  assert.equal(JSON.parse(createdUser.body).user_metadata.must_change_password, true);
+ const expectedOwner = { cloud_tenant_id: 'new-tenant', user_id: '00000000-0000-4000-8000-000000000001' };
+ assert.deepEqual(calls.filter(c => c.url.endsWith(pendingOwner)).map(c => JSON.parse(c.body)), [expectedOwner]);
+ for (const type of ['erp_only', 'pos_only']) {
+  calls = []; res = response();
+  await provision({ method: 'POST', headers: { authorization: 'Bearer user-jwt' },
+   body: { ...payload, type, contactEmail: 'other@example.invalid', user_id: 'ignored', cloud_tenant_id: 'ignored' } }, res);
+  assert.equal(res.statusCode, 200, res.body);
+  assert.deepEqual(calls.filter(c => c.url.endsWith(pendingOwner)).map(c => JSON.parse(c.body)),
+   type === 'pos_only' ? [] : [expectedOwner]);
+ }
+ rejectOwner = true; calls = []; res = response();
+ await provision({ method: 'POST', headers: { authorization: 'Bearer user-jwt' }, body: payload }, res);
+ assert.equal(res.statusCode, 500);
+ assert(!calls.some(c => c.url.endsWith('/subscriptions')));
+ assert(calls.some(c => c.method === 'DELETE' && c.url.includes('/tenants?id=eq.new-tenant')));
+ assert(calls.some(c => c.method === 'DELETE' && c.url.endsWith('/users/' + expectedOwner.user_id)));
+ rejectOwner = false;
  active = false; calls = []; res = response();
  await provision({ method: 'POST', headers: { authorization: 'Bearer user-jwt' }, body: payload }, res);
  assert.equal(res.statusCode, 403); assert.equal(calls.length, 2); active = true;
